@@ -1,0 +1,34 @@
+name: Распаковать zip и собрать APK
+on:
+  push:
+    paths: ['*.zip']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Распаковать zip в корень репозитория
+        run: |
+          Z=$(ls -t *.zip | head -1); echo "Распаковываю $Z"
+          mkdir /tmp/x && unzip -q "$Z" -d /tmp/x
+          [ "$(ls -A /tmp/x | wc -l)" = 1 ] && [ -d "/tmp/x/$(ls /tmp/x)" ] && cd "/tmp/x/$(ls /tmp/x)" || cd /tmp/x
+          rm -rf .github
+          cp -a . "$GITHUB_WORKSPACE"/
+          cd "$GITHUB_WORKSPACE" && rm -f "$Z"
+      - name: Закоммитить проект
+        run: |
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git add -A && (git commit -m "Проект из zip" && git push) || echo "Изменений нет"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v3
+        with: { gradle-version: '8.5' }
+      - name: Собрать APK
+        run: |
+          mkdir -p ~/.android && keytool -genkey -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          gradle --no-daemon :app:assembleRelease && cp app/build/outputs/apk/release/app-release.apk OmniNode.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: OmniNode-apk, path: OmniNode.apk }
